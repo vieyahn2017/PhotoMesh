@@ -52,6 +52,7 @@
             android:textSize="11sp" />
 
         <View
+            android:id="@+id/vActionDivider"
             android:layout_width="1dp"
             android:layout_height="12dp"
             android:background="#40FFFFFF" />

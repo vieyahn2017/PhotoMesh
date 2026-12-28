@@ -4,6 +4,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.picsort.app.databinding.ItemImageBinding
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,9 @@ class ImageAdapter(
         } else {
             ContextCompat.getDrawable(b.root.context, R.drawable.bg_cell_marked)
         }
+        // 未标记的图片不显示「移动」，只保留「标记」
+        b.btnMove.isVisible = mark != null
+        b.vActionDivider.isVisible = mark != null
 
         holder.job?.cancel()
         b.ivThumb.setImageDrawable(null)

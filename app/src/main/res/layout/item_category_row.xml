@@ -39,7 +39,7 @@
         android:paddingTop="6dp"
         android:paddingEnd="4dp"
         android:paddingBottom="6dp"
-        android:text="删除"
+        android:text="移除"
         android:textColor="#E5484D"
         android:textSize="13sp" />
 </LinearLayout>

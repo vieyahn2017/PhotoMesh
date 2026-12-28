@@ -1,9 +1,13 @@
 package com.picsort.app
 
+import android.net.Uri
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,5 +79,28 @@ class MainActivityTest {
         val categories = store.build(emptyList())
         assertEquals("临时", categories.last().name)
         assertEquals(CategorySource.USER, categories.last().source)
+    }
+
+    @Test
+    fun 未标记图片不显示移动按钮_标记后才显示() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val adapter = ImageAdapter(
+            ThumbnailLoader(activity.contentResolver),
+            CoroutineScope(Dispatchers.Unconfined)
+        )
+        adapter.cellSize = 300
+        val parent = FrameLayout(activity)
+        val holder = adapter.onCreateViewHolder(parent, 0)
+        val item = ImageItem(Uri.parse("content://demo/1"), "1", "a.jpg", 10L, "image/jpeg")
+        adapter.submit(listOf(item))
+
+        adapter.onBindViewHolder(holder, 0)
+        assertEquals(View.GONE, holder.b.btnMove.visibility)
+        assertEquals(View.GONE, holder.b.vActionDivider.visibility)
+
+        adapter.setMarks(mapOf("1" to "音乐"))
+        adapter.onBindViewHolder(holder, 0)
+        assertEquals(View.VISIBLE, holder.b.btnMove.visibility)
+        assertEquals(View.VISIBLE, holder.b.vActionDivider.visibility)
     }
 }

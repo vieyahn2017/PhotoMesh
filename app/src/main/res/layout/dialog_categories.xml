@@ -24,6 +24,14 @@
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:text="移除只删除这里的分类配置，不会删除或改动任何文件夹"
+        android:textColor="@color/source_folder"
+        android:textSize="12sp" />
+
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -84,6 +84,35 @@ object SafRepo {
             .toList()
     }
 
+    /** 当前文件夹的显示名，用于拼出「文件夹名_分类」子文件夹 */
+    fun folderDisplayName(resolver: ContentResolver, treeUri: Uri): String {
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootId)
+        try {
+            resolver.query(
+                documentUri,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val name = cursor.getString(0)
+                    if (!name.isNullOrBlank()) return name
+                }
+            }
+        } catch (e: Exception) {
+            // 拿不到就退回 docId
+        }
+        return rootId.substringAfterLast(':').substringAfterLast('/')
+    }
+
+    /** 当前文件夹下的直接子目录名 */
+    fun listSubDirs(resolver: ContentResolver, treeUri: Uri): List<String> {
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        return queryChildren(resolver, treeUri, rootId)
+            .filter { it.isDir }
+            .map { it.name }
+    }
+
     /** 取分类文件夹的 docId，不存在就在当前文件夹下新建 */
     fun ensureCategoryDir(resolver: ContentResolver, treeUri: Uri, name: String): String {
         val rootId = DocumentsContract.getTreeDocumentId(treeUri)

@@ -90,19 +90,11 @@
             android:textColor="@color/text_tertiary"
             android:textSize="12sp" />
 
-        <HorizontalScrollView
+        <com.picsort.app.ChipGridLayout
+            android:id="@+id/gridStats"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/llStats"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+            android:layout_weight="1" />
     </LinearLayout>
 
     <LinearLayout

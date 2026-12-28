@@ -1,12 +1,18 @@
 package com.picsort.app
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
-import android.widget.LinearLayout
+import android.widget.BaseAdapter
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +24,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import com.picsort.app.databinding.ActivityMainBinding
 import com.picsort.app.databinding.DialogCategoriesBinding
+import com.picsort.app.databinding.ItemCategoryOptionBinding
+import com.picsort.app.databinding.ItemCategoryRowBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,6 +40,10 @@ class MainActivity : AppCompatActivity() {
     /** docId -> 分类名 */
     private val marked = LinkedHashMap<String, String>()
     private var items: List<ImageItem> = emptyList()
+    private var categories: List<Category> = emptyList()
+
+    /** 当前文件夹的名字，用于生成「文件夹名_分类」子文件夹 */
+    private var folderDirName: String = ""
     private var treeUri: Uri? = null
     private var cellSize = 0
     private var busy = false
@@ -113,6 +125,7 @@ class MainActivity : AppCompatActivity() {
             loadImages()
         } else {
             if (saved != null) prefs.edit().remove(KEY_TREE).apply()
+            categories = store.build(emptyList())
             updateFolderText()
             updateEmptyState()
             renderStats()
@@ -123,20 +136,30 @@ class MainActivity : AppCompatActivity() {
     private fun hasReadPermission(uri: Uri): Boolean =
         contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
 
+    private class Snapshot(
+        val folderName: String,
+        val images: List<ImageItem>,
+        val dirNames: List<String>
+    )
+
     private fun loadImages() {
         val uri = treeUri ?: return
         if (busy) return
         setBusy(true)
         lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO) {
+            val snapshot = withContext(Dispatchers.IO) {
                 try {
-                    SafRepo.listImages(contentResolver, uri)
+                    Snapshot(
+                        folderName = SafRepo.folderDisplayName(contentResolver, uri),
+                        images = SafRepo.listImages(contentResolver, uri),
+                        dirNames = SafRepo.listSubDirs(contentResolver, uri)
+                    )
                 } catch (e: Exception) {
                     null
                 }
             }
             setBusy(false)
-            if (list == null) {
+            if (snapshot == null) {
                 items = emptyList()
                 adapter.submit(items)
                 toast("读取文件夹失败，请重新选择文件夹")
@@ -144,9 +167,19 @@ class MainActivity : AppCompatActivity() {
                 updateFooter()
                 return@launch
             }
-            items = list
-            marked.keys.retainAll(list.mapTo(HashSet()) { it.docId })
-            adapter.submit(list)
+
+            folderDirName = snapshot.folderName
+            items = snapshot.images
+            categories = store.build(detectFolderCategories(snapshot.dirNames))
+
+            // 分类被删除后，相关标记一并失效
+            val valid = categories.mapTo(HashSet()) { it.name }
+            val iterator = marked.entries.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().value !in valid) iterator.remove()
+            }
+
+            adapter.submit(items)
             adapter.setMarks(marked)
             updateFolderText()
             updateEmptyState()
@@ -155,38 +188,57 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 识别「当前文件夹名_分类」形式的子文件夹 */
+    private fun detectFolderCategories(dirNames: List<String>): List<String> {
+        if (folderDirName.isBlank()) return emptyList()
+        val prefix = "${folderDirName}_"
+        return dirNames
+            .filter { it.startsWith(prefix) && it.length > prefix.length }
+            .map { it.removePrefix(prefix) }
+            .distinct()
+            .sorted()
+    }
+
+    /** 分类对应的子文件夹名：当前文件夹名_分类 */
+    private fun dirNameOf(category: String): String =
+        if (folderDirName.isBlank()) category else "${folderDirName}_$category"
+
     // ---------------- 标记 ----------------
 
     private fun showMarkDialog(item: ImageItem) {
-        val categories = store.categories
         if (categories.isEmpty()) {
             showCategoryManager()
             return
         }
         val current = marked[item.docId]
-        val options = ArrayList<String>(categories)
-        if (current != null) options.add("取消标记")
+        val optionAdapter = CategoryOptionAdapter(categories, current)
 
         val builder = AlertDialog.Builder(this)
             .setTitle("标记为分类")
-            .setItems(options.toTypedArray()) { _, which ->
-                if (which < categories.size) {
-                    marked[item.docId] = categories[which]
-                } else {
-                    marked.remove(item.docId)
-                }
-                adapter.setMarks(marked)
-                renderStats()
+            .setAdapter(optionAdapter) { _, which ->
+                marked[item.docId] = categories[which].name
+                refreshMarkState()
             }
-            .setNegativeButton("取消", null)
-        if (current != null) builder.setMessage("当前分类：$current")
+            .setNegativeButton("关闭", null)
+
+        if (current != null) {
+            builder.setMessage("当前分类：$current")
+            builder.setPositiveButton("取消标记") { _, _ ->
+                marked.remove(item.docId)
+                refreshMarkState()
+            }
+        }
         builder.show()
+    }
+
+    private fun refreshMarkState() {
+        adapter.setMarks(marked)
+        renderStats()
     }
 
     // ---------------- 单图移动 ----------------
 
     private fun showSingleMoveDialog(item: ImageItem) {
-        val categories = store.categories
         if (categories.isEmpty()) {
             showCategoryManager()
             return
@@ -194,8 +246,8 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("移动到分类")
             .setMessage("图片会立即移动到目标分类文件夹")
-            .setItems(categories.toTypedArray()) { _, which ->
-                moveSingle(item, categories[which])
+            .setAdapter(CategoryOptionAdapter(categories, null)) { _, which ->
+                moveSingle(item, categories[which].name)
             }
             .setNegativeButton("取消", null)
             .show()
@@ -208,7 +260,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    val dirId = SafRepo.ensureCategoryDir(contentResolver, uri, category)
+                    val dirId = SafRepo.ensureCategoryDir(contentResolver, uri, dirNameOf(category))
                     SafRepo.moveImage(contentResolver, uri, item, dirId)
                 } catch (e: Exception) {
                     false
@@ -242,7 +294,7 @@ class MainActivity : AppCompatActivity() {
 
                 for ((category, ids) in plan) {
                     val dirId = try {
-                        SafRepo.ensureCategoryDir(contentResolver, uri, category)
+                        SafRepo.ensureCategoryDir(contentResolver, uri, dirNameOf(category))
                     } catch (e: Exception) {
                         null
                     }
@@ -293,21 +345,28 @@ class MainActivity : AppCompatActivity() {
 
         fun renderList() {
             db.llCategories.removeAllViews()
-            store.categories.forEach { category ->
-                val row = layoutInflater.inflate(R.layout.item_category_row, db.llCategories, false)
-                row.findViewById<TextView>(R.id.tvCategoryName).text = category
-                row.findViewById<TextView>(R.id.btnDeleteCategory).setOnClickListener {
-                    if (store.categories.size <= 1) {
-                        toast("至少保留一个分类")
-                        return@setOnClickListener
+            categories.forEach { category ->
+                val row = ItemCategoryRowBinding.inflate(layoutInflater, db.llCategories, false)
+                row.vDot.backgroundTintList =
+                    ColorStateList.valueOf(sourceColor(category.source))
+                row.tvCategoryName.text = category.name
+                row.tvCategorySource.text = sourceLabel(category.source)
+                row.btnDeleteCategory.isVisible = category.source != CategorySource.FOLDER
+                row.btnDeleteCategory.setOnClickListener {
+                    when (category.source) {
+                        CategorySource.DEFAULT -> store.hideDefault(category.name)
+                        CategorySource.USER -> store.removeUser(category.name)
+                        CategorySource.FOLDER -> return@setOnClickListener
                     }
-                    store.remove(category)
-                    marked.values.removeAll { it == category }
+                    marked.values.removeAll { it == category.name }
+                    categories = store.build(
+                        categories.filter { it.source == CategorySource.FOLDER }.map { it.name }
+                    )
                     adapter.setMarks(marked)
                     renderStats()
                     renderList()
                 }
-                db.llCategories.addView(row)
+                db.llCategories.addView(row.root)
             }
         }
 
@@ -315,7 +374,7 @@ class MainActivity : AppCompatActivity() {
             val name = db.etNewCategory.text.toString().trim()
             val error = when {
                 name.isEmpty() -> "请输入分类名称"
-                store.categories.any { it == name } -> "分类「$name」已存在"
+                categories.any { it.name == name } -> "分类「$name」已存在"
                 name.any { it in "/\\:*?\"<>|" } -> "名称不能包含 / \\ : * ? \" < > |"
                 else -> null
             }
@@ -323,17 +382,69 @@ class MainActivity : AppCompatActivity() {
                 toast(error)
                 return@setOnClickListener
             }
-            store.add(name)
+            store.addUser(name)
+            categories = store.build(
+                categories.filter { it.source == CategorySource.FOLDER }.map { it.name }
+            )
             db.etNewCategory.setText("")
             (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
                 .hideSoftInputFromWindow(db.etNewCategory.windowToken, 0)
             renderList()
+            renderStats()
         }
 
         db.btnDone.setOnClickListener { dialog.dismiss() }
 
         renderList()
         dialog.show()
+    }
+
+    // ---------------- 分类来源的视觉标识 ----------------
+
+    private fun sourceColor(source: CategorySource): Int = ContextCompat.getColor(
+        this,
+        when (source) {
+            CategorySource.FOLDER -> R.color.source_folder
+            CategorySource.DEFAULT -> R.color.primary
+            CategorySource.USER -> R.color.source_user
+        }
+    )
+
+    private fun sourceLabel(source: CategorySource): String = when (source) {
+        CategorySource.FOLDER -> "文件夹"
+        CategorySource.DEFAULT -> "默认"
+        CategorySource.USER -> "自定义"
+    }
+
+    /** 分类选择列表：用圆点颜色 + 来源标签区分三种来源 */
+    private inner class CategoryOptionAdapter(
+        private val data: List<Category>,
+        private val selectedName: String?
+    ) : BaseAdapter() {
+
+        override fun getCount(): Int = data.size
+
+        override fun getItem(position: Int): Any = data[position]
+
+        override fun getItemId(position: Int): Long = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            val binding = if (convertView == null) {
+                ItemCategoryOptionBinding.inflate(layoutInflater, parent, false)
+            } else {
+                ItemCategoryOptionBinding.bind(convertView)
+            }
+            val category = data[position]
+            binding.vDot.backgroundTintList = ColorStateList.valueOf(sourceColor(category.source))
+            binding.tvName.text = category.name
+            binding.tvName.setTypeface(
+                null,
+                if (category.name == selectedName) Typeface.BOLD else Typeface.NORMAL
+            )
+            binding.tvSource.text = sourceLabel(category.source)
+            binding.tvCheck.isVisible = category.name == selectedName
+            return binding.root
+        }
     }
 
     // ---------------- 界面状态 ----------------
@@ -350,23 +461,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderStats() {
-        b.llStats.removeAllViews()
+        b.gridStats.removeAllViews()
         val counts = LinkedHashMap<String, Int>()
-        for (category in marked.values) {
-            counts[category] = (counts[category] ?: 0) + 1
-        }
-        if (counts.isEmpty()) {
-            b.llStats.addView(makeStatChip("暂无标记", muted = true))
+        marked.values.forEach { counts[it] = (counts[it] ?: 0) + 1 }
+
+        var empty = counts.isEmpty()
+        if (empty) {
+            b.gridStats.addView(makeStatChip("暂无标记", muted = true))
         } else {
-            // 按分类配置顺序展示，未在配置中的分类排在后面
-            val ordered = ArrayList<String>(store.categories.filter { counts.containsKey(it) })
-            ordered.addAll(counts.keys.filter { it !in ordered })
-            ordered.forEach { category ->
-                b.llStats.addView(makeStatChip("$category ${counts[category]} 张"))
+            categories.forEach { category ->
+                val count = counts[category.name] ?: return@forEach
+                b.gridStats.addView(
+                    makeStatChip("${category.name} $count 张", source = category.source)
+                )
+            }
+            // 兜底：分类已不存在的历史标记
+            counts.forEach { (name, count) ->
+                if (categories.none { it.name == name }) {
+                    b.gridStats.addView(makeStatChip("$name $count 张", muted = true))
+                }
             }
         }
 
-        b.tvMarkedSummary.text = "已标记 ${marked.size} 张"
+        b.tvMarkedSummary.text = "已标记 ${marked.size}/${items.size} 张"
         b.btnMove.text = "移动（${marked.size}）"
         val canMove = marked.isNotEmpty() && !busy
         b.btnMove.isEnabled = canMove
@@ -375,26 +492,35 @@ class MainActivity : AppCompatActivity() {
         b.btnClearMarks.alpha = if (b.btnClearMarks.isEnabled) 1f else 0.4f
     }
 
-    private fun makeStatChip(text: String, muted: Boolean = false): TextView {
-        return TextView(this).apply {
-            this.text = text
-            textSize = 12f
-            setTextColor(
-                ContextCompat.getColor(
-                    this@MainActivity,
-                    if (muted) R.color.text_tertiary else R.color.primary_dark
-                )
-            )
-            background = ContextCompat.getDrawable(
-                this@MainActivity,
-                if (muted) R.drawable.bg_chip_muted else R.drawable.bg_chip
-            )
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(6) }
+    /** 每行固定 4 个，超出自动换行（由 ChipGridLayout 负责排版） */
+    private fun makeStatChip(
+        text: String,
+        muted: Boolean = false,
+        source: CategorySource? = null
+    ): TextView {
+        val chip = TextView(this)
+        chip.text = text
+        chip.textSize = 12f
+        chip.maxLines = 1
+        chip.ellipsize = TextUtils.TruncateAt.END
+        chip.gravity = Gravity.CENTER
+        chip.setPadding(dp(4), dp(5), dp(4), dp(5))
+
+        if (muted) {
+            chip.setTextColor(ContextCompat.getColor(this, R.color.text_tertiary))
+            chip.background = ContextCompat.getDrawable(this, R.drawable.bg_chip_muted)
+        } else {
+            val s = source ?: CategorySource.DEFAULT
+            chip.setTextColor(sourceColor(s))
+            val bg = when (s) {
+                CategorySource.FOLDER -> R.drawable.bg_chip_folder
+                CategorySource.DEFAULT -> R.drawable.bg_chip
+                CategorySource.USER -> R.drawable.bg_chip_user
+            }
+            chip.background = ContextCompat.getDrawable(this, bg)
         }
+
+        return chip
     }
 
     private fun updateFolderText() {

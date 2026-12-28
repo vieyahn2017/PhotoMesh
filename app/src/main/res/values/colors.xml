@@ -4,6 +4,10 @@
     <color name="primary_dark">#1E4FD0</color>
     <color name="primary_soft">#EAF1FF</color>
     <color name="accent">#F59E0B</color>
+    <color name="source_folder">#15803D</color>
+    <color name="source_folder_light">#E7F6EC</color>
+    <color name="source_user">#6D28D9</color>
+    <color name="source_user_light">#F3E8FF</color>
     <color name="surface">#FFFFFF</color>
     <color name="bg">#F4F5F7</color>
     <color name="text_primary">#111827</color>

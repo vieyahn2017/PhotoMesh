@@ -20,7 +20,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="分类会作为子文件夹，创建在当前图片文件夹下"
+        android:text="分类会以「当前文件夹名_分类」建在此文件夹下，已存在的同名文件夹会自动识别"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 

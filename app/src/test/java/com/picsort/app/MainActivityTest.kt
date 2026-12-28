@@ -1,0 +1,51 @@
+package com.picsort.app
+
+import android.view.View
+import android.widget.TextView
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class MainActivityTest {
+
+    @Test
+    fun activity_启动并渲染主界面() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val recycler = activity.findViewById<RecyclerView>(R.id.rvImages)
+        val manager = recycler.layoutManager as GridLayoutManager
+
+        assertEquals(3, manager.spanCount)
+        assertEquals("未选择文件夹", activity.findViewById<TextView>(R.id.tvFolderPath).text.toString())
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.emptyState).visibility)
+        assertEquals("移动（0）", activity.findViewById<TextView>(R.id.btnMove).text.toString())
+    }
+
+    @Test
+    fun 单元格宽度等于屏宽扣除留白后三等分() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val recycler = activity.findViewById<RecyclerView>(R.id.rvImages)
+        val adapter = recycler.adapter as ImageAdapter
+        val density = activity.resources.displayMetrics.density
+        val screenWidth = activity.resources.displayMetrics.widthPixels
+        val side = (12 * density).roundToInt()
+        val gap = (8 * density).roundToInt()
+        val expected = (screenWidth - 2 * side - 2 * gap) / 3
+
+        assertEquals(expected, adapter.cellSize)
+    }
+
+    @Test
+    fun 默认分类为内置的五个() {
+        val store = CategoryStore(RuntimeEnvironment.getApplication())
+        assertEquals(listOf("音乐", "小说", "亲子", "知乎", "软件"), store.categories)
+    }
+}

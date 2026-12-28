@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 相片卡片 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,30h44a6,6 0 0 1 6,6v36a6,6 0 0 1 -6,6H32a6,6 0 0 1 -6,-6V36a6,6 0 0 1 6,-6z" />
+    <!-- 山峦 -->
+    <path
+        android:fillColor="#2F6FED"
+        android:pathData="M26,72l13,-17l9,11l7,-8l13,14z" />
+    <!-- 太阳 -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M64,42m-6,0a6,6 0 1,0 12,0a6,6 0 1,0 -12,0" />
+    <!-- 已分类勾选标记 -->
+    <path
+        android:fillColor="#16A34A"
+        android:pathData="M72,74m-14,0a14,14 0 1,0 28,0a14,14 0 1,0 -28,0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M64,74l6,6l10,-11"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4" />
+</vector>
